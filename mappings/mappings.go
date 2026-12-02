@@ -28,8 +28,20 @@ type Entry struct {
 	// inutile sous Linux. Hardware : pilote ou outil d'un fabricant.
 	Windows  bool `json:"windows,omitempty"`
 	Hardware bool `json:"hardware,omitempty"`
+	// Choices : plusieurs équivalents, au choix de l'utilisateur ; le
+	// premier est proposé par défaut (Flatpak et Substitute l'ignorent).
+	Choices []Choice `json:"choices,omitempty"`
 
 	re *regexp.Regexp
+}
+
+// Choice est un équivalent possible.
+type Choice struct {
+	Flatpak string `json:"flatpak"`
+	Name    string `json:"name"`
+	// Apt : paquet qui, installé sur la cible, fournit déjà cette
+	// application (LibreOffice livré avec Zorin OS ou Linux Mint).
+	Apt string `json:"apt,omitempty"`
 }
 
 var (

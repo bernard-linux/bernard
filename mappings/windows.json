@@ -40,7 +40,10 @@
   {"match": "^DBeaver\\b", "flatpak": "io.dbeaver.DBeaverCommunity"},
   {"match": "^Android Studio\\b", "flatpak": "com.google.AndroidStudio"},
 
-  {"match": "^Microsoft (Office|365)\\b|^Microsoft Word\\b|^Microsoft Excel\\b|^Microsoft PowerPoint\\b", "flatpak": "org.libreoffice.LibreOffice", "substitute": "LibreOffice"},
+  {"match": "^Microsoft (Office|365)\\b|^Microsoft Word\\b|^Microsoft Excel\\b|^Microsoft PowerPoint\\b", "choices": [
+    {"flatpak": "org.onlyoffice.desktopeditors", "name": "ONLYOFFICE"},
+    {"flatpak": "org.libreoffice.LibreOffice", "name": "LibreOffice", "apt": "libreoffice-core"}
+  ]},
   {"match": "^Microsoft Teams\\b", "flatpak": "com.github.IsmaelMartinez.teams_for_linux", "substitute": "Teams for Linux"},
   {"match": "^KeePass\\b", "flatpak": "org.keepassxc.KeePassXC", "substitute": "KeePassXC"},
   {"match": "^paint\\.net\\b", "flatpak": "com.github.PintaProject.Pinta", "substitute": "Pinta"},

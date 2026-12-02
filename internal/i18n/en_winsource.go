@@ -3,9 +3,10 @@ package i18n
 // Migration depuis Windows : agent, inventaire, placement sur la cible.
 func init() {
 	add(map[string]string{
-		"Disque %s":         "Drive %s",
-		"Ancien ordinateur": "Old computer",
-		"informations de Windows illisibles : %w":                                                                 "unreadable Windows information: %w",
+		"Disque %s":                               "Drive %s",
+		"choix inconnu pour %s : %s":              "unknown choice for %s: %s",
+		"Ancien ordinateur":                       "Old computer",
+		"informations de Windows illisibles : %w": "unreadable Windows information: %w",
 		"informations de Windows non lues : applications et comptes incomplets":                                   "Windows information not read: apps and accounts incomplete",
 		"profil %s illisible : relancez Bernard en administrateur pour le migrer":                                 "profile %s unreadable: restart Bernard as administrator to migrate it",
 		"Bernard ne tourne pas en administrateur : les autres comptes et les mots de passe Wi-Fi ne sont pas lus": "Bernard is not running as administrator: other accounts and Wi-Fi passwords are not read",

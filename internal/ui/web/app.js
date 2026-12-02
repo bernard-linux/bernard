@@ -11,6 +11,7 @@ let state = null;
 let shown = "";          // écran actuellement affiché
 const ui = {             // état local de l'écran de choix
   selected: {}, passwords: {}, showSkipped: false,
+  packages: {},          // équivalent choisi, par action (ONLYOFFICE ou LibreOffice…)
 };
 
 // ------------------------------------------------------------ langue
@@ -565,7 +566,7 @@ const screens = {
   choose(s) {
     setRail(4);
     const p = s.plan;
-    ui.selected = {};
+    ui.selected = {}; ui.packages = {};
     for (const a of p.actions) ui.selected[a.id] = defaultSelected(a, s);
     const users = p.actions.filter(a => a.op === "createUser" || a.op === "useUser");
     const copies = p.actions.filter(a => a.op === "copy");
@@ -633,6 +634,9 @@ const screens = {
         <button data-act="go" class="primary">${T("Lancer la migration")}</button>
       </div>`));
 
+    main.querySelectorAll("select[data-alt]").forEach(sel => sel.addEventListener("change", () => {
+      ui.packages[sel.dataset.alt] = sel.value;
+    }));
     main.querySelectorAll("input[data-id]").forEach(cb => cb.addEventListener("change", () => {
       ui.selected[cb.dataset.id] = cb.checked;
       cb.closest("li")?.classList.toggle("off", !cb.checked);
@@ -862,6 +866,11 @@ function appRow(a, s) {
     return `<li class="off"><span></span><span><span class="name">${esc(a.label)}</span><br>
       <span class="meta">${why}${a.suggestion ? " — " + T("suggestion : {0}", esc(a.suggestion)) : ""}</span></span><span class="tag none">${T("À faire à la main")}</span></li>`;
   }
+  if ((a.alternatives || []).length > 1) {
+    const cur = ui.packages[a.id] || a.package;
+    const opts = a.alternatives.map(x => `<option value="${esc(x.package)}" ${x.package === cur ? "selected" : ""}>${esc(x.label)}${x.installed ? " — " + T("déjà installé") : ""}</option>`).join("");
+    return row(a, esc(a.label), used, `<label class="tag substitute alt">${T("Remplacée par")} <select data-alt="${a.id}" aria-label="${esc(T("Équivalent de {0}", a.label))}">${opts}</select></label>`);
+  }
   const tag = a.fidelity === "substitute"
     ? `<span class="tag substitute">${a.suggestion ? T("Remplacée par {0}", esc(a.suggestion)) : T("Équivalent Flathub")}</span>`
     : `<span class="tag full">${a.via === "flatpak" ? "Flathub" : a.suggestion ? esc(a.suggestion) : T("Identique")}</span>`;
@@ -929,7 +938,9 @@ async function submit(s) {
   const sel = { ...ui.selected };
   const off = new Set(s.plan.actions.filter(a => (a.op === "createUser" || a.op === "useUser") && !sel[a.id]).map(a => a.login));
   for (const a of s.plan.actions) if (a.op === "copy" && off.has(a.login)) sel[a.id] = false;
-  try { await api("submit", { selected: sel, passwords }); showError(""); }
+  const packages = {};
+  for (const a of s.plan.actions) if (ui.packages[a.id] && ui.packages[a.id] !== a.package) packages[a.id] = ui.packages[a.id];
+  try { await api("submit", { selected: sel, passwords, packages }); showError(""); }
   catch (e) { showError(e.message); }
 }
 

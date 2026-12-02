@@ -580,7 +580,7 @@ func (c *Controller) ScheduleRemoval(login string, on bool) error {
 
 // Submit transmet les choix de l'utilisateur. ids : identifiant d'action du
 // plan affiché → coché ou non.
-func (c *Controller) Submit(ids map[string]bool, passwords map[string]string) error {
+func (c *Controller) Submit(ids map[string]bool, passwords map[string]string, packages map[string]string) error {
 	c.mu.Lock()
 	sess := c.sess
 	step := c.st.Step
@@ -588,10 +588,17 @@ func (c *Controller) Submit(ids map[string]bool, passwords map[string]string) er
 	if sess == nil || step != StepChoose {
 		return errors.New(i18n.T("aucun plan en attente de validation"))
 	}
-	ch := migrate.Choices{Selected: map[string]bool{}, Passwords: passwords}
+	ch := migrate.Choices{Selected: map[string]bool{}, Passwords: passwords, Packages: map[string]string{}}
 	for _, a := range sess.Plan.Actions {
+		k := migrate.Key(a) // avec l'équivalent proposé par défaut
 		if v, ok := ids[a.ID]; ok {
-			ch.Selected[migrate.Key(a)] = v
+			ch.Selected[k] = v
+		}
+		if pkg, ok := packages[a.ID]; ok {
+			if alt := a; !alt.Choose(pkg) {
+				return i18n.Errorf("choix inconnu pour %s : %s", a.Label, pkg)
+			}
+			ch.Packages[k] = pkg
 		}
 	}
 	// Vérifications avant de lancer : espace et mots de passe.

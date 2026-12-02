@@ -70,6 +70,31 @@ const (
 	ReasonAbsentOlder     = "absentOlder"     // absent de l'ancien, dont le système est d'une autre version
 )
 
+// Alternative est un équivalent possible d'une application (Flathub).
+type Alternative struct {
+	Package   string `json:"package"`
+	Label     string `json:"label"`
+	Installed bool   `json:"installed,omitempty"` // déjà présent sur la cible
+}
+
+// Choose retient l'équivalent pkg parmi les alternatives d'une action.
+// Renvoie faux si pkg n'en fait pas partie.
+func (a *Action) Choose(pkg string) bool {
+	for _, alt := range a.Alternatives {
+		if alt.Package != pkg {
+			continue
+		}
+		a.Package, a.Suggestion, a.Via = alt.Package, alt.Label, "flatpak"
+		if alt.Installed {
+			a.Op, a.Reason = OpSkip, ReasonAlreadyInstalled
+		} else {
+			a.Op, a.Reason = OpInstall, ""
+		}
+		return true
+	}
+	return false
+}
+
 // Action est une opération du plan. Selected permet à l'interface de cocher
 // ou décocher ; le moteur n'exécute que les actions sélectionnées.
 type Action struct {
@@ -87,6 +112,9 @@ type Action struct {
 	Fidelity   string `json:"fidelity,omitempty"`
 	Reason     string `json:"reason,omitempty"`
 	Suggestion string `json:"suggestion,omitempty"`
+	// Alternatives : équivalents au choix (Windows : ONLYOFFICE ou
+	// LibreOffice pour Office). Package est celui retenu.
+	Alternatives []Alternative `json:"alternatives,omitempty"`
 	// Also : autres paquets que retirerait un retrait (OpRemove), ou
 	// fichiers concernés (OpSystemData, liste courte).
 	Also []string `json:"also,omitempty"`
@@ -230,7 +258,7 @@ func Build(inv *inventory.Inventory, t Target) (*Plan, error) {
 		if a.Op == OpInstall {
 			key := a.Via + ":" + a.Package
 			if planned[key] {
-				a.Op, a.Reason, a.Via, a.Package, a.Selected = OpSkip, ReasonDuplicate, "", "", false
+				a.Op, a.Reason, a.Via, a.Package, a.Selected, a.Alternatives = OpSkip, ReasonDuplicate, "", "", false, nil
 			}
 			planned[key] = true
 		}
@@ -516,6 +544,13 @@ func windowsApp(a *Action, app inventory.App, t Target) {
 		a.Op, a.Reason, a.Selected = OpSkip, ReasonHardware, false
 	case m.Windows:
 		a.Op, a.Reason, a.Selected = OpSkip, ReasonWindowsOnly, false
+	case len(m.Choices) > 0:
+		for _, c := range m.Choices {
+			a.Alternatives = append(a.Alternatives, Alternative{Package: c.Flatpak, Label: c.Name,
+				Installed: t.FlatpakInstalled[c.Flatpak] || (c.Apt != "" && t.AptInstalled[c.Apt])})
+		}
+		a.Fidelity = FidelitySubstitute
+		a.Choose(m.Choices[0].Flatpak)
 	case m.Builtin != "":
 		a.Op, a.Reason, a.Suggestion, a.Selected = OpSkip, ReasonBuiltin, m.Builtin, false
 	case m.Flatpak != "":

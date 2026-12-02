@@ -68,12 +68,19 @@ func Key(a plan.Action) string { return a.Op + "|" + a.From + "|" + a.Package + 
 type Choices struct {
 	Selected  map[string]bool   `json:"selected"`  // par Key ; absent = choix par défaut
 	Passwords map[string]string `json:"passwords"` // par identifiant, pour les comptes « ask »
+	// Packages : équivalent retenu, par Key, pour les actions qui en
+	// proposent plusieurs (ONLYOFFICE ou LibreOffice).
+	Packages map[string]string `json:"packages,omitempty"`
 }
 
 // ApplyTo reporte les choix sur un plan (recalculé ou non).
 func (c Choices) ApplyTo(p *plan.Plan) {
 	for i, a := range p.Actions {
-		if v, ok := c.Selected[Key(a)]; ok {
+		k := Key(a) // calculée avec l'équivalent proposé par défaut
+		if pkg, ok := c.Packages[k]; ok {
+			p.Actions[i].Choose(pkg)
+		}
+		if v, ok := c.Selected[k]; ok {
 			p.Actions[i].Selected = v
 		}
 	}

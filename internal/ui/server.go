@@ -276,11 +276,12 @@ func (s *Server) handleSubmit(w http.ResponseWriter, r *http.Request) error {
 	var req struct {
 		Selected  map[string]bool   `json:"selected"`
 		Passwords map[string]string `json:"passwords"`
+		Packages  map[string]string `json:"packages"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		return err
 	}
-	return s.Ctrl.Submit(req.Selected, req.Passwords)
+	return s.Ctrl.Submit(req.Selected, req.Passwords, req.Packages)
 }
 
 func (s *Server) handleRole(w http.ResponseWriter, r *http.Request) error {

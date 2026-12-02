@@ -40,7 +40,7 @@ retirée quand Bernard se ferme.
 | Profils Firefox et Thunderbird | Repris entiers, mots de passe et courrier compris, là où le Firefox installé les cherche (paquet, Snap ou Flatpak) |
 | Chrome, Edge, Brave | Les favoris |
 | Réseaux Wi-Fi | Repris avec leur mot de passe (réseaux personnels) |
-| Applications | L'équivalent Linux, d'après la base de correspondances (`mappings/windows.json`) |
+| Applications | L'équivalent Linux, d'après la base de correspondances (`mappings/windows.json`). Pour Microsoft Office : ONLYOFFICE par défaut, ou LibreOffice, au choix dans la liste |
 
 ## Ce qui ne peut pas suivre
 

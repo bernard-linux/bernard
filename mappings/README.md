@@ -10,6 +10,7 @@ ce que Bernard fait sur le nouvel ordinateur :
 | `apt` | installe ce paquet de la distribution |
 | `substitute` | avec `flatpak` : ce n'est pas la même application, mais son équivalent (affiché « Remplacée par … ») |
 | `builtin` | Linux fournit déjà l'équivalent (nom affiché), rien à installer |
+| `choices` | plusieurs équivalents Flathub au choix (`flatpak`, `name`, et `apt` : paquet qui le fournit déjà) ; le premier est proposé par défaut, l'utilisateur change dans la liste des applications |
 | `windows` | composant propre à Windows (antivirus, bibliothèques), écarté |
 | `hardware` | pilote ou outil d'un fabricant, écarté |
 

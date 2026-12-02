@@ -7,17 +7,19 @@ func TestWindows(t *testing.T) {
 		t.Fatal(err)
 	}
 	cases := map[string]string{
-		"Mozilla Firefox (x64 fr)":                         "org.mozilla.firefox",
-		"VLC media player":                                 "org.videolan.VLC",
-		"Microsoft Office Professionnel Plus 2019 - fr-fr": "org.libreoffice.LibreOffice",
-		"Google Chrome":                                    "com.google.Chrome",
-		"Microsoft Edge":                                   "com.microsoft.Edge",
+		"Mozilla Firefox (x64 fr)": "org.mozilla.firefox",
+		"VLC media player":         "org.videolan.VLC",
+		"Google Chrome":            "com.google.Chrome",
+		"Microsoft Edge":           "com.microsoft.Edge",
 	}
 	for name, want := range cases {
 		e := Windows(name)
 		if e == nil || e.Flatpak != want {
 			t.Errorf("%s : %+v, attendu %s", name, e, want)
 		}
+	}
+	if e := Windows("Microsoft Office Professionnel Plus 2019 - fr-fr"); e == nil || len(e.Choices) != 2 || e.Choices[0].Name != "ONLYOFFICE" {
+		t.Errorf("Office : %+v", e)
 	}
 	if e := Windows("Microsoft Edge WebView2 Runtime"); e == nil || !e.Windows {
 		t.Errorf("WebView2 : %+v", e)

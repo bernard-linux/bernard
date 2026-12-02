@@ -397,5 +397,7 @@ window.BERNARD_EN = {
   "Les actions choisies vont être appliquées à cet ordinateur.": "The chosen actions will be applied to this computer.",
   "Préparer cet ordinateur ?": "Prepare this computer?",
   "Préparer": "Prepare",
-  "Préparation en cours…": "Preparing…"
+  "Préparation en cours…": "Preparing…",
+  "Remplacée par": "Replaced by",
+  "Équivalent de {0}": "Equivalent of {0}"
 };

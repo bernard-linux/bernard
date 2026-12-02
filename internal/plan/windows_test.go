@@ -28,6 +28,7 @@ func TestPlanWindowsApps(t *testing.T) {
 	}
 	tg := mintTarget()
 	tg.AptAvailable = func(n string) bool { return n == "git" }
+	tg.AptInstalled["libreoffice-core"] = true
 	p, err := Build(inv, tg)
 	if err != nil {
 		t.Fatal(err)
@@ -47,8 +48,16 @@ func TestPlanWindowsApps(t *testing.T) {
 	check("a6", OpSkip, ReasonWindowsOnly)
 	check("a7", OpReview, ReasonNoEquivalent)
 	check("a8", OpInstall, "")
-	if m["a2"].Fidelity != FidelitySubstitute || m["a2"].Suggestion != "LibreOffice" {
-		t.Errorf("Word → LibreOffice : %+v", m["a2"])
+	if w := m["a2"]; w.Fidelity != FidelitySubstitute || w.Package != "org.onlyoffice.desktopeditors" || len(w.Alternatives) != 2 {
+		t.Errorf("Word → ONLYOFFICE par défaut, LibreOffice au choix : %+v", w)
+	}
+	// LibreOffice choisi, déjà installé en paquet sur la cible : rien à faire.
+	w := m["a2"]
+	if !w.Choose("org.libreoffice.LibreOffice") || w.Op != OpSkip || w.Reason != ReasonAlreadyInstalled {
+		t.Errorf("LibreOffice déjà présent : %+v", w)
+	}
+	if w.Choose("org.inconnu.App") {
+		t.Error("équivalent hors liste accepté")
 	}
 	for _, a := range p.Actions {
 		if a.Op == OpSettings || a.Op == OpKeyboard {

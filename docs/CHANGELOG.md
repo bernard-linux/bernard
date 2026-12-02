@@ -24,8 +24,9 @@ fenêtre dédiée, migration Linux → Linux **et** Windows → Linux.
   les mots de passe des comptes sont choisis à l'écran.
 - **Base de correspondances** `mappings/windows.json` (une soixantaine
   d'applications) : installation de l'équivalent Flathub (VLC, GIMP,
-  Firefox…), remplacement annoncé (Office → LibreOffice, Teams → Teams for
-  Linux, Sibelius → MuseScore…), équivalent déjà présent (7-Zip, Acrobat
+  Firefox…), remplacement annoncé (Teams → Teams for Linux, Sibelius →
+  MuseScore…), **équivalent au choix** (Office → ONLYOFFICE par défaut, ou
+  LibreOffice, à choisir dans la liste des applications), équivalent déjà présent (7-Zip, Acrobat
   Reader), composants propres à Windows et pilotes écartés.
 - **Mode atelier (expert)** : préparer un ordinateur remis à neuf pour un
   nouveau propriétaire. Bilan honnête du matériel (usure de la batterie,

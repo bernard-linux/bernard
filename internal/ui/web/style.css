@@ -239,3 +239,4 @@ label.block input, label.block textarea { display: block; width: 100%; margin-to
 .preview iframe { width: 100%; height: 420px; border: 1px solid var(--line); border-radius: var(--radius-l); background: #fff; }
 strong.bad { color: var(--danger); }
 .owner { margin: 6px 0 0 28px; max-width: 26rem; }
+.tag.alt select { font: inherit; margin-left: 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); color: inherit; }

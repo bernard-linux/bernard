@@ -49,7 +49,7 @@ func TestAPIGuards(t *testing.T) {
 
 func TestSubmitRefusedWithoutPlan(t *testing.T) {
 	c := NewController()
-	if err := c.Submit(map[string]bool{}, nil); err == nil {
+	if err := c.Submit(map[string]bool{}, nil, nil); err == nil {
 		t.Fatal("aucun plan : la validation aurait dû être refusée")
 	}
 }

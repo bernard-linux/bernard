@@ -11,6 +11,7 @@ let state = null;
 let shown = "";          // écran actuellement affiché
 const ui = {             // état local de l'écran de choix
   selected: {}, passwords: {}, showSkipped: false,
+  packages: {},          // équivalent choisi, par action (ONLYOFFICE ou LibreOffice…)
 };
 
 // ------------------------------------------------------------ langue
@@ -222,16 +223,111 @@ const screens = {
           <span>${T("Envoyer ses données vers le nouvel ordinateur, ou les préparer sur un disque externe. Rien n'y est modifié.")}</span></div>
         </button>
       </div>
-      <p class="form-error banner error" hidden></p>`));
+      <p class="form-error banner error" hidden></p>
+      <p class="meta expert"><button class="link" data-act="atelier">${T("Mode atelier (expert) : préparer cet ordinateur pour un nouveau propriétaire")}</button></p>`));
     main.querySelectorAll(".choice").forEach(b => b.addEventListener("click", async () => {
       try { await api("role", { role: b.dataset.role }); } catch (e) { showError(e.message); }
     }));
+    main.querySelector("[data-act=atelier]").addEventListener("click", async () => {
+      try { await api("atelier"); } catch (e) { showError(e.message); }
+    });
   },
 
-  "src-home"() {
+  atelier(s) {
+    setRail(2);
+    const a = s.atelier || {}, r = a.report;
+    ui.atelierKey = atelierKey(s);
+    if (!r) {
+      main.replaceChildren(el(`<h1>${T("Mode atelier")}</h1>
+        <p class="waiting"><span class="pulse"></span> ${T("Examen de l'ordinateur…")}</p>`));
+      return;
+    }
+    const bat = b => ({ good: T("bonne"), worn: T("usée : autonomie réduite"), replace: T("à remplacer") })[b.state] || "";
+    const facts = [
+      [T("Ordinateur"), esc([r.vendor, r.model].filter(Boolean).join(" ") || T("inconnu"))],
+      [T("Système"), esc(r.os || "")],
+      [T("Processeur"), esc(r.cpu || "") + (r.cores ? " — " + T("{0} fils", r.cores) : "")],
+      [T("Mémoire vive"), r.ram ? bytes(r.ram) : ""],
+      ...(r.disks || []).map(d => [T("Disque {0}", esc(d.name)), bytes(d.size) + " " + (d.ssd ? "SSD" : T("disque dur")) +
+        (d.health === "ok" ? " — " + T("santé : bonne") : d.health === "bad" ? ` — <strong class="bad">${T("santé : problème signalé")}</strong>` : "")]),
+      ...(r.batteries || []).map(b => [T("Batterie"), T("{0} % de la capacité d'origine", b.percent) + " — " + bat({ state: b.percent >= 70 ? "good" : b.percent >= 40 ? "worn" : "replace" })]),
+    ].filter(f => f[1]);
+    const accounts = (r.accounts || []).map(x => `<li><label><input type="checkbox" data-remove="${esc(x.login)}">
+      ${T("Supprimer le compte « {0} » au prochain démarrage", esc(x.login))}${x.admin ? " (" + T("administrateur") + ")" : ""}</label></li>`).join("");
+    const result = a.result ? `<div class="banner ${Object.keys(a.result.failed || {}).length ? "warn" : "ok"}">
+      <ul>${(a.result.done || []).map(d => `<li>${esc(d)}</li>`).join("")}
+      ${Object.entries(a.result.failed || {}).map(([k, v]) => `<li><strong>${esc(k)}</strong> : ${esc(v)}</li>`).join("")}</ul>
+      ${a.fiche ? `<p>${T("Fiche de prise en main enregistrée : {0}", esc(a.fiche))}</p>` : ""}
+      <p>${T("Redémarrez l'ordinateur pour terminer (suppression des comptes de préparation).")}</p></div>` : "";
+    main.replaceChildren(el(`
+      <h1>${T("Mode atelier")}</h1>
+      <p class="banner warn">${T("Mode expert : il prépare cet ordinateur pour le revendre ou le donner. Les comptes supprimés et les réseaux Wi-Fi oubliés ne se récupèrent pas.")}</p>
+      <h3>${T("Bilan de l'ordinateur")}</h3>
+      <table class="facts">${facts.map(f => `<tr><td>${f[0]}</td><td>${f[1]}</td></tr>`).join("")}</table>
+      ${result}
+      <h3>${T("Préparation")}</h3>
+      <ul class="plain">
+        <li><label><input type="checkbox" id="a-update" checked> ${T("Installer les mises à jour")}</label></li>
+        <li><label><input type="checkbox" id="a-clean" checked> ${T("Nettoyer : paquets inutiles, caches, journaux, rapports d'erreur")}</label></li>
+        ${(r.wifi || []).length ? `<li><label><input type="checkbox" id="a-wifi"> ${T("Oublier les réseaux Wi-Fi mémorisés : {0}", (r.wifi || []).map(esc).join(", "))}</label></li>` : ""}
+        ${accounts}
+        <li><label><input type="checkbox" id="a-owner"> ${T("Créer le compte du futur propriétaire (administrateur)")}</label>
+          <div class="owner" id="a-owner-f" hidden>
+            <label class="block">${T("Identifiant")} <input id="a-login" type="text" value="utilisateur" autocomplete="off"></label>
+            <label class="block">${T("Nom complet")} <input id="a-name" type="text" autocomplete="off"></label>
+            <label class="block">${T("Mot de passe provisoire")} <input id="a-pass" type="text" autocomplete="off"></label>
+            <p class="meta">${T("L'acheteur devra le changer à sa première connexion.")}</p>
+          </div></li>
+      </ul>
+      <h3>${T("Fiche pour l'acheteur")}</h3>
+      <p class="meta">${T("Une page imprimable : caractéristiques, état réel de la batterie et du disque, premiers pas sous Linux, logiciels installés.")}</p>
+      <label class="block">${T("Vendeur et contact (facultatif)")} <input id="a-seller" type="text" autocomplete="off"></label>
+      <label class="block">${T("Remarques sur l'état (facultatif)")} <textarea id="a-notes" rows="2"></textarea></label>
+      <div id="a-preview"></div>
+      <p class="form-error banner error" hidden></p>
+      <div id="a-log" class="meta"></div>
+      <div class="bar"><span class="summary"></span>
+        <button data-act="reset" class="quiet">${T("Revenir")}</button>
+        <button data-act="preview">${T("Aperçu de la fiche")}</button>
+        <button data-act="prepare" class="primary">${T("Préparer l'ordinateur")}</button></div>`));
+    const owner = main.querySelector("#a-owner");
+    owner.addEventListener("change", () => { main.querySelector("#a-owner-f").hidden = !owner.checked; });
+    const fiche = () => ({ seller: main.querySelector("#a-seller").value.trim(), notes: main.querySelector("#a-notes").value.trim(),
+      owner: owner.checked ? main.querySelector("#a-login").value.trim() : "" });
+    main.querySelector("[data-act=reset]").addEventListener("click", () => api("reset"));
+    main.querySelector("[data-act=preview]").addEventListener("click", async () => {
+      try {
+        const { url } = await api("atelier-fiche", fiche());
+        const box = main.querySelector("#a-preview");
+        box.replaceChildren(el(`<div class="preview"><iframe title="${esc(T("Fiche pour l'acheteur"))}"></iframe>
+          <button data-act="print">${T("Imprimer la fiche")}</button></div>`));
+        const frame = box.querySelector("iframe");
+        frame.src = url;
+        box.querySelector("[data-act=print]").addEventListener("click", () => frame.contentWindow.print());
+      } catch (e) { showError(e.message); }
+    });
+    main.querySelector("[data-act=prepare]").addEventListener("click", async () => {
+      const options = {
+        update: main.querySelector("#a-update").checked,
+        clean: main.querySelector("#a-clean").checked,
+        forgetWifi: !!main.querySelector("#a-wifi")?.checked,
+        remove: [...main.querySelectorAll("[data-remove]")].filter(c => c.checked).map(c => c.dataset.remove),
+      };
+      if (owner.checked) options.owner = { login: main.querySelector("#a-login").value.trim(),
+        fullName: main.querySelector("#a-name").value.trim(), password: main.querySelector("#a-pass").value };
+      const text = options.remove.length
+        ? T("Comptes supprimés au prochain démarrage, avec leurs fichiers : {0}. Cette action est définitive.", options.remove.join(", "))
+        : T("Les actions choisies vont être appliquées à cet ordinateur.");
+      if (!(await confirmBox(T("Préparer cet ordinateur ?"), text, T("Préparer"), options.remove.length > 0))) return;
+      try { await api("atelier-prepare", { options, fiche: fiche() }); } catch (e) { showError(e.message); }
+    });
+  },
+
+  "src-home"(s) {
     setRail(2);
     main.replaceChildren(el(`
       <h1>${T("Transférer depuis cet ordinateur")}</h1>
+      ${s.sourceOS === "windows" ? `<p class="lead">${T("Bernard copie vos documents, photos, musique, vidéos, favoris, profils Firefox et Thunderbird et réseaux Wi-Fi vers votre nouvel ordinateur sous Linux, et y installe l'équivalent de vos applications. Windows n'est pas modifié.")}</p>` : ""}
       <p class="lead">${T("Comment voulez-vous transmettre vos données au nouvel ordinateur ?")}</p>
       <div class="choices">
         <button class="choice" data-mode="network">${ICONS.network}
@@ -244,11 +340,11 @@ const screens = {
         </button>
       </div>
       <p class="form-error banner error" hidden></p>
-      <div class="bar"><span class="summary"></span><button data-act="reset" class="quiet">${T("Revenir")}</button></div>`));
+      <div class="bar"><span class="summary"></span>${s.sourceOnly ? "" : `<button data-act="reset" class="quiet">${T("Revenir")}</button>`}</div>`));
     main.querySelectorAll(".choice").forEach(b => b.addEventListener("click", async () => {
       try { await api("source", { mode: b.dataset.mode }); } catch (e) { showError(e.message); }
     }));
-    main.querySelector("[data-act=reset]").addEventListener("click", () => api("reset"));
+    main.querySelector("[data-act=reset]")?.addEventListener("click", () => api("reset"));
   },
 
   "src-wait"(s) {
@@ -470,7 +566,7 @@ const screens = {
   choose(s) {
     setRail(4);
     const p = s.plan;
-    ui.selected = {};
+    ui.selected = {}; ui.packages = {};
     for (const a of p.actions) ui.selected[a.id] = defaultSelected(a, s);
     const users = p.actions.filter(a => a.op === "createUser" || a.op === "useUser");
     const copies = p.actions.filter(a => a.op === "copy");
@@ -538,6 +634,9 @@ const screens = {
         <button data-act="go" class="primary">${T("Lancer la migration")}</button>
       </div>`));
 
+    main.querySelectorAll("select[data-alt]").forEach(sel => sel.addEventListener("change", () => {
+      ui.packages[sel.dataset.alt] = sel.value;
+    }));
     main.querySelectorAll("input[data-id]").forEach(cb => cb.addEventListener("change", () => {
       ui.selected[cb.dataset.id] = cb.checked;
       cb.closest("li")?.classList.toggle("off", !cb.checked);
@@ -712,9 +811,18 @@ function settingsMeta(a, s) {
     return T("Fond d'écran, souris, dock, polices, veille, terminal. Tâches planifiées incluses. La disposition du clavier d'ici est conservée.");
   return T("Fond d'écran, clavier, souris, dock, polices, veille, terminal. Tâches planifiées incluses.");
 }
+// atelierKey change quand l'écran de l'atelier doit être redessiné : bilan
+// arrivé, préparation terminée.
+function atelierKey(s) {
+  const a = s.atelier || {};
+  return JSON.stringify([!!a.report, a.result || null, a.fiche || ""]);
+}
 function skipWhy(a) {
   if (a.reason === "snapInfrastructure") return T("composant technique, inutile ici");
   if (a.reason === "hardware") return T("lié au matériel de l'ancien ordinateur : chaque ordinateur garde ses propres pilotes");
+  if (a.reason === "windowsOnly") return T("propre à Windows, inutile sous Linux");
+  if (a.reason === "builtin") return T("Linux fournit déjà l'équivalent : {0}", esc(a.suggestion || ""));
+  if (a.reason === "duplicate") return T("installée avec une autre application de la liste");
   return T("déjà installé");
 }
 const GPU = { nvidia: "NVIDIA", amd: "AMD", intel: "Intel", autre: T("autre") };
@@ -758,8 +866,13 @@ function appRow(a, s) {
     return `<li class="off"><span></span><span><span class="name">${esc(a.label)}</span><br>
       <span class="meta">${why}${a.suggestion ? " — " + T("suggestion : {0}", esc(a.suggestion)) : ""}</span></span><span class="tag none">${T("À faire à la main")}</span></li>`;
   }
+  if ((a.alternatives || []).length > 1) {
+    const cur = ui.packages[a.id] || a.package;
+    const opts = a.alternatives.map(x => `<option value="${esc(x.package)}" ${x.package === cur ? "selected" : ""}>${esc(x.label)}${x.installed ? " — " + T("déjà installé") : ""}</option>`).join("");
+    return row(a, esc(a.label), used, `<label class="tag substitute alt">${T("Remplacée par")} <select data-alt="${a.id}" aria-label="${esc(T("Équivalent de {0}", a.label))}">${opts}</select></label>`);
+  }
   const tag = a.fidelity === "substitute"
-    ? `<span class="tag substitute">${T("Équivalent Flathub")}</span>`
+    ? `<span class="tag substitute">${a.suggestion ? T("Remplacée par {0}", esc(a.suggestion)) : T("Équivalent Flathub")}</span>`
     : `<span class="tag full">${a.via === "flatpak" ? "Flathub" : a.suggestion ? esc(a.suggestion) : T("Identique")}</span>`;
   return row(a, esc(a.label), used, tag);
 }
@@ -825,7 +938,9 @@ async function submit(s) {
   const sel = { ...ui.selected };
   const off = new Set(s.plan.actions.filter(a => (a.op === "createUser" || a.op === "useUser") && !sel[a.id]).map(a => a.login));
   for (const a of s.plan.actions) if (a.op === "copy" && off.has(a.login)) sel[a.id] = false;
-  try { await api("submit", { selected: sel, passwords }); showError(""); }
+  const packages = {};
+  for (const a of s.plan.actions) if (ui.packages[a.id] && ui.packages[a.id] !== a.package) packages[a.id] = ui.packages[a.id];
+  try { await api("submit", { selected: sel, passwords, packages }); showError(""); }
   catch (e) { showError(e.message); }
 }
 
@@ -1018,6 +1133,11 @@ function render(s) {
     if (codeNow !== s.code) screens.network(s);
   } else if (s.step === "report" && ((s.undo && !main.querySelector("#undo .banner")) || JSON.stringify(s.extraAccounts || []) !== ui.extraKey)) {
     screens.report(s);
+  } else if (s.step === "atelier") {
+    if (atelierKey(s) !== ui.atelierKey) screens.atelier(s);
+    const log = main.querySelector("#a-log");
+    if (log) log.textContent = s.busy ? (s.log || []).slice(-1)[0] || T("Préparation en cours…") : "";
+    main.querySelectorAll("[data-act=prepare], [data-act=reset]").forEach(b => { b.disabled = s.busy; });
   } else if (s.step === "src-wait") {
     updateWait(s);
   } else if (s.step === "src-code") {

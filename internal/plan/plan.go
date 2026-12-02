@@ -17,6 +17,7 @@ import (
 	"github.com/bernard-linux/bernard/internal/i18n"
 	"github.com/bernard-linux/bernard/internal/inventory"
 	"github.com/bernard-linux/bernard/internal/settings"
+	"github.com/bernard-linux/bernard/mappings"
 )
 
 // Schema identifie la version du format de plan.
@@ -60,11 +61,39 @@ const (
 	ReasonPrinterSetup     = "printerNeedsSetup"
 	ReasonDesktopMismatch  = "desktopMismatch" // bureaux différents : seules les tâches planifiées suivent
 	ReasonHardware         = "hardware"        // pilote, micrologiciel, noyau : propre à chaque machine
+	ReasonWindowsOnly      = "windowsOnly"     // composant propre à Windows (antivirus, bibliothèques)
+	ReasonBuiltin          = "builtin"         // équivalent déjà fourni par Linux (Suggestion : son nom)
+	ReasonDuplicate        = "duplicate"       // même équivalent qu'une autre application de la liste
 	// Raisons d'un retrait proposé.
 	ReasonRemovedOnSource = "removedOnSource" // retiré de l'ancien ordinateur (journal de dpkg)
 	ReasonAbsentOnSource  = "absentOnSource"  // absent de l'ancien ordinateur, même version du système
 	ReasonAbsentOlder     = "absentOlder"     // absent de l'ancien, dont le système est d'une autre version
 )
+
+// Alternative est un équivalent possible d'une application (Flathub).
+type Alternative struct {
+	Package   string `json:"package"`
+	Label     string `json:"label"`
+	Installed bool   `json:"installed,omitempty"` // déjà présent sur la cible
+}
+
+// Choose retient l'équivalent pkg parmi les alternatives d'une action.
+// Renvoie faux si pkg n'en fait pas partie.
+func (a *Action) Choose(pkg string) bool {
+	for _, alt := range a.Alternatives {
+		if alt.Package != pkg {
+			continue
+		}
+		a.Package, a.Suggestion, a.Via = alt.Package, alt.Label, "flatpak"
+		if alt.Installed {
+			a.Op, a.Reason = OpSkip, ReasonAlreadyInstalled
+		} else {
+			a.Op, a.Reason = OpInstall, ""
+		}
+		return true
+	}
+	return false
+}
 
 // Action est une opération du plan. Selected permet à l'interface de cocher
 // ou décocher ; le moteur n'exécute que les actions sélectionnées.
@@ -83,6 +112,9 @@ type Action struct {
 	Fidelity   string `json:"fidelity,omitempty"`
 	Reason     string `json:"reason,omitempty"`
 	Suggestion string `json:"suggestion,omitempty"`
+	// Alternatives : équivalents au choix (Windows : ONLYOFFICE ou
+	// LibreOffice pour Office). Package est celui retenu.
+	Alternatives []Alternative `json:"alternatives,omitempty"`
 	// Also : autres paquets que retirerait un retrait (OpRemove), ou
 	// fichiers concernés (OpSystemData, liste courte).
 	Also []string `json:"also,omitempty"`
@@ -218,8 +250,18 @@ func Build(inv *inventory.Inventory, t Target) (*Plan, error) {
 	// 2 bis. Applications.
 	var installs []Action
 	needFlatpak := false
+	planned := map[string]bool{}
 	for _, app := range inv.Apps {
 		a := appAction(app, t)
+		// Plusieurs applications de Windows peuvent avoir le même
+		// équivalent (Word, Excel → LibreOffice) : une seule installation.
+		if a.Op == OpInstall {
+			key := a.Via + ":" + a.Package
+			if planned[key] {
+				a.Op, a.Reason, a.Via, a.Package, a.Selected, a.Alternatives = OpSkip, ReasonDuplicate, "", "", false, nil
+			}
+			planned[key] = true
+		}
 		// Introuvable ici, mais son dépôt sera ajouté : installable.
 		if a.Op == OpReview && a.Reason == ReasonNotInRepos && newRepos[app.Repo] != "" {
 			a.Op, a.Via, a.Package, a.Fidelity, a.Selected, a.Reason = OpInstall, "apt", app.Name, FidelityFull, true, ""
@@ -262,6 +304,9 @@ func Build(inv *inventory.Inventory, t Target) (*Plan, error) {
 	// 4. Réglages, après les données (le fond d'écran doit être arrivé).
 	fid := settings.Fidelity(inv.Source.Desktop, t.Desktop)
 	for _, u := range inv.Users {
+		if inv.Source.OS == "windows" {
+			break // rien à reprendre : Wi-Fi et données sont traités à part
+		}
 		a := Action{Op: OpSettings, From: u.ID, Login: u.Login, Label: u.Login, Fidelity: fid, Selected: fid != FidelityNone}
 		if fid == FidelityNone {
 			// Les tâches planifiées restent transposables.
@@ -480,10 +525,56 @@ func appAction(app inventory.App, t Target) Action {
 		default:
 			a.Op, a.Reason, a.Fidelity, a.Selected = OpReview, ReasonNoEquivalent, FidelityNone, false
 		}
+	case inventory.OriginWindows:
+		windowsApp(&a, app, t)
 	default:
 		a.Op, a.Reason, a.Fidelity, a.Selected = OpReview, ReasonNoEquivalent, FidelityNone, false
 	}
 	return a
+}
+
+// windowsApp cherche l'équivalent Linux d'une application Windows dans la
+// base de correspondances.
+func windowsApp(a *Action, app inventory.App, t Target) {
+	m := mappings.Windows(app.Name)
+	switch {
+	case m == nil:
+		a.Op, a.Reason, a.Fidelity, a.Selected = OpReview, ReasonNoEquivalent, FidelityNone, false
+	case m.Hardware:
+		a.Op, a.Reason, a.Selected = OpSkip, ReasonHardware, false
+	case m.Windows:
+		a.Op, a.Reason, a.Selected = OpSkip, ReasonWindowsOnly, false
+	case len(m.Choices) > 0:
+		for _, c := range m.Choices {
+			a.Alternatives = append(a.Alternatives, Alternative{Package: c.Flatpak, Label: c.Name,
+				Installed: t.FlatpakInstalled[c.Flatpak] || (c.Apt != "" && t.AptInstalled[c.Apt])})
+		}
+		a.Fidelity = FidelitySubstitute
+		a.Choose(m.Choices[0].Flatpak)
+	case m.Builtin != "":
+		a.Op, a.Reason, a.Suggestion, a.Selected = OpSkip, ReasonBuiltin, m.Builtin, false
+	case m.Flatpak != "":
+		fid := FidelityFull
+		if m.Substitute != "" {
+			fid, a.Suggestion = FidelitySubstitute, m.Substitute
+		}
+		if t.FlatpakInstalled[m.Flatpak] {
+			a.Op, a.Reason = OpSkip, ReasonAlreadyInstalled
+		} else {
+			a.Op, a.Via, a.Package, a.Fidelity = OpInstall, "flatpak", m.Flatpak, fid
+		}
+	case m.Apt != "":
+		switch {
+		case t.AptInstalled[m.Apt]:
+			a.Op, a.Reason = OpSkip, ReasonAlreadyInstalled
+		case t.AptAvailable != nil && t.AptAvailable(m.Apt):
+			a.Op, a.Via, a.Package, a.Fidelity = OpInstall, "apt", m.Apt, FidelityFull
+		default:
+			a.Op, a.Reason, a.Fidelity, a.Selected = OpReview, ReasonNotInRepos, FidelityNone, false
+		}
+	default:
+		a.Op, a.Reason, a.Fidelity, a.Selected = OpReview, ReasonNoEquivalent, FidelityNone, false
+	}
 }
 
 // Recheck recalcule les totaux et le blocage après un changement de

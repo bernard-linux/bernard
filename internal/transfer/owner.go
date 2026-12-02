@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 
 	"github.com/bernard-linux/bernard/internal/i18n"
 )
@@ -49,7 +48,7 @@ func (o *Owner) Apply(path string) error {
 		if err != nil {
 			continue
 		}
-		if err := syscall.Setxattr(path, name, val, 0); err != nil && !errors.Is(err, syscall.ENOTSUP) {
+		if err := setXattr(path, name, val); err != nil && !errors.Is(err, errNotSup) {
 			return i18n.Errorf("attribut %s de %s : %w", name, path, err)
 		}
 	}

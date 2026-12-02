@@ -1,28 +1,58 @@
 name: Release
 
-# Publie une version quand une étiquette « vX.Y.Z » est envoyée :
-#   git tag v0.1.0 && git push origin v0.1.0
+# Publie une version :
+#   - depuis GitHub, sans terminal : onglet Actions → Release → « Run
+#     workflow », saisir le numéro (ex. 0.10.0). L'étiquette v0.10.0 est
+#     créée sur la branche main ;
+#   - ou en envoyant une étiquette : git tag v0.1.0 && git push origin v0.1.0
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Numéro de version, sans « v » (ex. 0.10.0)"
+        required: true
 
 permissions:
   contents: write
 
+env:
+  # Étiquette publiée : celle envoyée, ou celle créée depuis l'onglet Actions.
+  TAG: ${{ github.event_name == 'workflow_dispatch' && format('v{0}', inputs.version) || github.ref_name }}
+
 jobs:
+  # Lancement depuis l'onglet Actions : crée l'étiquette sur main.
+  tag:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        if: github.event_name == 'workflow_dispatch'
+        with: { ref: main }
+      - name: Créer l'étiquette
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          case "$TAG" in v[0-9]*.[0-9]*.[0-9]*) ;; *) echo "::error::Numéro invalide : $TAG (attendu : 0.10.0)"; exit 1;; esac
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag "$TAG"
+          git push origin "$TAG"
+
   # Un seul paquet pour tous : construit sur la plus ancienne base prise en
   # charge (Ubuntu 22.04 : Zorin 17, Mint 21), dont la fenêtre dédiée
   # fonctionne aussi sur les bases plus récentes. Il est ensuite installé et
   # vérifié sur chaque base.
   deb:
+    needs: tag
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v5
+        with: { ref: "${{ env.TAG }}" }
       - uses: actions/setup-go@v6
         with: { go-version: "1.22" }
       - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev pkg-config
       - name: Construire le paquet
-        run: packaging/deb/build.sh "${GITHUB_REF_NAME#v}"
+        run: packaging/deb/build.sh "${TAG#v}"
       - name: Vérifier la présence de la fenêtre
         run: dpkg-deb -c dist/bernard_*.deb | grep -q usr/bin/bernard-window
       - uses: actions/upload-artifact@v6
@@ -33,6 +63,7 @@ jobs:
   verify:
     needs: deb
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-22.04, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
@@ -46,17 +77,54 @@ jobs:
           bernard version
           ldd /usr/bin/bernard-window | grep -q "not found" && exit 1 || true
 
+  # Bases plus récentes (Ubuntu 26.04, Debian 13), vérifiées en conteneur.
+  verify-new:
+    needs: deb
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["ubuntu:26.04", "debian:13"]
+    runs-on: ubuntu-24.04
+    container: { image: "${{ matrix.image }}" }
+    steps:
+      - uses: actions/download-artifact@v7
+        with: { name: deb, path: dist }
+      - name: Installer et vérifier
+        run: |
+          apt-get update
+          apt-get install -y ./dist/bernard_*.deb
+          bernard version
+          ldd /usr/bin/bernard-window | grep -q "not found" && exit 1 || true
+
+  # Ancien ordinateur sous Windows : Bernard.exe (double clic) et
+  # bernard-agent.exe (ligne de commande).
+  windows:
+    needs: tag
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with: { ref: "${{ env.TAG }}" }
+      - uses: actions/setup-go@v6
+        with: { go-version: "1.22" }
+      - run: make windows VERSION="${TAG#v}"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: windows
+          path: bin/*.exe
+
   publish:
-    needs: verify
+    needs: [verify, verify-new, windows]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v7
         with: { name: deb, path: dist }
+      - uses: actions/download-artifact@v7
+        with: { name: windows, path: dist }
       # Copie au nom fixe : le lien « releases/latest/download/bernard_amd64.deb »
       # désigne ainsi toujours la dernière version.
       - name: Nom fixe et empreintes
-        run: cd dist && cp bernard_*_amd64.deb bernard_amd64.deb && sha256sum *.deb > SHA256SUMS && cat SHA256SUMS
+        run: cd dist && cp bernard_*_amd64.deb bernard_amd64.deb && sha256sum *.deb *.exe > SHA256SUMS && cat SHA256SUMS
       - name: Créer la page de téléchargement
         env:
           GH_TOKEN: ${{ github.token }}
@@ -66,7 +134,7 @@ jobs:
           # releases/latest/download/bernard_amd64.deb resterait sur
           # l'ancienne version.
           PRE="--latest"
-          case "$GITHUB_REF_NAME" in *-*) PRE="--prerelease";; esac
+          case "$TAG" in *-*) PRE="--prerelease";; esac
           cat > notes.md <<'NOTES'
           ## Installer
 
@@ -79,7 +147,14 @@ jobs:
           sudo apt install ./bernard_amd64.deb
           ```
 
-          Un seul fichier pour Zorin OS 17 et 18, Linux Mint 21 et 22, Ubuntu 22.04 et 24.04, Debian 12.
+          Un seul fichier pour Zorin OS 17 et 18, Linux Mint 21 et 22, Ubuntu 22.04, 24.04 et 26.04, Debian 12 et 13.
+
+          ### L'ancien ordinateur est sous Windows
+
+          Sur l'ancien ordinateur, téléchargez **`Bernard.exe`** ci-dessous et double-cliquez dessus
+          (Windows 10 ou 11, rien à installer). Acceptez la demande d'autorisation : elle permet de lire
+          tous les comptes et les mots de passe Wi-Fi. Si Windows affiche « Windows a protégé votre
+          ordinateur », cliquez sur « Informations complémentaires » puis « Exécuter quand même ».
 
           ## Utiliser
 
@@ -93,8 +168,8 @@ jobs:
           Version de test : conservez l'ancien ordinateur intact tant que vous n'avez pas tout vérifié.
           Empreintes des fichiers : `SHA256SUMS`.
           NOTES
-          gh release create "$GITHUB_REF_NAME" dist/*.deb dist/SHA256SUMS \
-            --title "Bernard $GITHUB_REF_NAME" --notes-file notes.md $PRE
+          gh release create "$TAG" dist/*.deb dist/*.exe dist/SHA256SUMS \
+            --title "Bernard $TAG" --notes-file notes.md $PRE
 
   # Dépôt APT (GitHub Pages, branche gh-pages) : mises à jour par le
   # gestionnaire de mises à jour du système. Nécessite le secret APT_GPG_KEY
@@ -102,7 +177,7 @@ jobs:
   apt:
     needs: publish
     runs-on: ubuntu-24.04
-    if: ${{ !contains(github.ref_name, '-') }}
+    if: ${{ !contains(github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name, '-') }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v7
@@ -125,5 +200,5 @@ jobs:
           cd pages
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A && git commit -qm "Dépôt APT : $GITHUB_REF_NAME"
+          git add -A && git commit -qm "Dépôt APT : $TAG"
           git push origin HEAD:gh-pages

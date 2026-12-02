@@ -7,7 +7,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"syscall"
 	"time"
 
 	"github.com/bernard-linux/bernard/internal/i18n"
@@ -24,7 +23,7 @@ func PartPath(dstDir, key string) string {
 // sûr lu dans le journal). Ce qui dépasse ce point, non garanti, est tronqué.
 // Si le fichier est plus court, la reprise se fait à sa taille réelle.
 func OpenPart(path string, offset int64) (*os.File, int64, error) {
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|syscall.O_NOFOLLOW, 0o600)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|oNoFollow, 0o600)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -146,7 +145,7 @@ func PlaceWhiteout(dst string) (FileResult, error) {
 		}
 		return res, i18n.Errorf("%s existe déjà", dst)
 	}
-	if err := syscall.Mknod(dst, syscall.S_IFCHR|0o600, 0); err != nil {
+	if err := mknodWhiteout(dst); err != nil {
 		return res, err
 	}
 	res.Status = StatusCopied

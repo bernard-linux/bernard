@@ -8,17 +8,12 @@ package source
 
 import (
 	"context"
-	"encoding/base64"
 	"io"
 	"io/fs"
 	"os"
-	"os/user"
 	"path"
 	"path/filepath"
-	"strconv"
 	"strings"
-	"sync"
-	"syscall"
 	"time"
 
 	"github.com/bernard-linux/bernard/internal/i18n"
@@ -137,16 +132,14 @@ func Walk(root string, excludes []string, fn func(Entry) error, onErr func(rel s
 			return nil
 		}
 		e := Entry{Rel: rel, Mode: info.Mode(), MTime: info.ModTime()}
-		if st, ok := info.Sys().(*syscall.Stat_t); ok {
-			e.User, e.Group = ownerNames(st.Uid, st.Gid)
-			e.dev, e.ino = uint64(st.Dev), uint64(st.Ino)
-			if st.Nlink > 1 && !d.IsDir() {
-				e.Nlink = uint64(st.Nlink)
-			}
-		}
+		fillOwner(&e, info, d.IsDir())
 		switch {
 		case d.IsDir():
 			e.Kind = KindDir
+		case info.Mode().IsRegular() && cloudOnly(info):
+			// Fichier OneDrive « à la demande » : le lire le téléchargerait,
+			// ou échouerait hors ligne. Signalé au bilan.
+			e.Kind, e.Link = KindUnreadable, i18n.T("fichier resté dans le nuage (OneDrive) : non téléchargé sur l'ancien ordinateur")
 		case info.Mode().IsRegular():
 			e.Kind, e.Size = KindFile, info.Size()
 		case info.Mode()&fs.ModeSymlink != 0:
@@ -167,73 +160,6 @@ func Walk(root string, excludes []string, fn func(Entry) error, onErr func(rel s
 		}
 		return fn(e)
 	})
-}
-
-func isWhiteout(info os.FileInfo) bool {
-	st, ok := info.Sys().(*syscall.Stat_t)
-	return ok && st.Rdev == 0
-}
-
-// readXattrs lit les attributs étendus d'un fichier (sans les étiquettes
-// SELinux, propres à chaque machine).
-func readXattrs(path string) map[string]string {
-	size, err := syscall.Listxattr(path, nil)
-	if err != nil || size <= 0 {
-		return nil
-	}
-	buf := make([]byte, size)
-	size, err = syscall.Listxattr(path, buf)
-	if err != nil {
-		return nil
-	}
-	var out map[string]string
-	for _, name := range strings.Split(string(buf[:size]), "\x00") {
-		if name == "" || name == "security.selinux" {
-			continue
-		}
-		n, err := syscall.Getxattr(path, name, nil)
-		if err != nil || n < 0 {
-			continue
-		}
-		val := make([]byte, n)
-		if n > 0 {
-			if n, err = syscall.Getxattr(path, name, val); err != nil {
-				continue
-			}
-		}
-		if out == nil {
-			out = map[string]string{}
-		}
-		out[name] = base64.StdEncoding.EncodeToString(val[:n])
-	}
-	return out
-}
-
-var (
-	namesMu sync.Mutex
-	users   = map[uint32]string{}
-	groups  = map[uint32]string{}
-)
-
-// ownerNames traduit UID et GID en noms (mis en cache).
-func ownerNames(uid, gid uint32) (string, string) {
-	namesMu.Lock()
-	defer namesMu.Unlock()
-	u, ok := users[uid]
-	if !ok {
-		if x, err := user.LookupId(strconv.Itoa(int(uid))); err == nil {
-			u = x.Username
-		}
-		users[uid] = u
-	}
-	g, ok := groups[gid]
-	if !ok {
-		if x, err := user.LookupGroupId(strconv.Itoa(int(gid))); err == nil {
-			g = x.Name
-		}
-		groups[gid] = g
-	}
-	return u, g
 }
 
 // Includer limite un jeu de données à une liste de chemins relatifs (et aux

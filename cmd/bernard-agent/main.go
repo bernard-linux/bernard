@@ -11,21 +11,17 @@ import (
 	"github.com/bernard-linux/bernard/internal/i18n"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/bernard-linux/bernard/internal/agent"
-	"github.com/bernard-linux/bernard/internal/collect/linux"
 	"github.com/bernard-linux/bernard/internal/directlink"
 	"github.com/bernard-linux/bernard/internal/discovery"
 	"github.com/bernard-linux/bernard/internal/inventory"
 	"github.com/bernard-linux/bernard/internal/keepawake"
 	"github.com/bernard-linux/bernard/internal/pack"
 	"github.com/bernard-linux/bernard/internal/remote"
-	"github.com/bernard-linux/bernard/internal/services"
-	"github.com/bernard-linux/bernard/internal/sysexec"
 	"github.com/bernard-linux/bernard/internal/version"
 )
 
@@ -175,7 +171,7 @@ func runConnect(ctx context.Context, args []string) int {
 	fs.StringVar(&sourceRoot, "root", "/", i18n.T("racine du système à migrer (disque monté ailleurs)"))
 	fs.Parse(args)
 
-	if os.Geteuid() != 0 {
+	if !agent.Admin() {
 		fmt.Println(i18n.T("Remarque : lancé sans sudo, l'agent ne lit que vos propres fichiers et les mots de passe"))
 		fmt.Println(i18n.T("devront être saisis à nouveau. Pour tout migrer : sudo bernard-agent connect"))
 	}
@@ -294,21 +290,11 @@ func runPack(ctx context.Context, args []string) int {
 	defer lock.Release()
 
 	var files int64
-	var extras any
-	var secrets map[string]string
-	if os.Geteuid() == 0 {
-		// Les réglages (dont les mots de passe Wi-Fi) vont dans le manifeste
-		// chiffré du paquet.
-		extras = linux.CollectExtras(ctx, sourceRoot, inv.Source.Desktop, inv.Users, sysexec.Run)
-		var logins []string
-		for _, u := range inv.Users {
-			logins = append(logins, u.Login)
-		}
-		secrets, _ = linux.ReadPasswordHashes(sourceRoot, logins)
-	} else {
+	extras, secrets := agent.PackExtras(ctx, inv, sourceRoot)
+	if !agent.Admin() {
 		fmt.Println(i18n.T("Remarque : sans sudo, ni les mots de passe, ni les réglages du bureau, ni le Wi-Fi ne seront inclus."))
 	}
-	rep, err := pack.Write(ctx, inv, *dest, pass, pack.WriteOptions{Extras: extras, Secrets: secrets, Prepare: packPrepare(ctx), OnFile: func(string, int64) {
+	rep, err := pack.Write(ctx, inv, *dest, pass, pack.WriteOptions{Extras: extras, Secrets: secrets, Prepare: agent.PackPrepare(ctx, sourceRoot), OnFile: func(string, int64) {
 		if files++; files%200 == 0 {
 			fmt.Print(i18n.Tf("  %d fichiers écrits\n", files))
 		}
@@ -349,14 +335,4 @@ func humanDuration(d time.Duration) string {
 		return fmt.Sprintf("%d h", h)
 	}
 	return i18n.Tf("%d h %02d", h, m)
-}
-
-// packPrepare arrête les services (bases…) pendant l'écriture de leurs
-// données dans le paquet, sur la machine courante en administrateur.
-func packPrepare(ctx context.Context) func(inventory.DataSet) (func(), error) {
-	f := services.PrepareFor(ctx, os.Geteuid() == 0 && filepath.Clean(sourceRoot) == "/")
-	if f == nil {
-		return nil
-	}
-	return func(ds inventory.DataSet) (func(), error) { return f(ds.Service) }
 }

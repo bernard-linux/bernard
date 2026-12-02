@@ -5,7 +5,7 @@ de coquille, Bernard vous installe dans votre nouvel ordinateur Linux avec vos
 comptes, documents, réglages et applications, depuis un ancien ordinateur
 Linux, Windows ou Mac.
 
-> Projet en cours de développement (jalon V1.0 : Linux → Linux, étapes 1 à 8 réalisées, essais sur matériel réel en cours).
+> Projet en cours de développement (jalon V1.0 : fenêtre, Linux → Linux et Windows → Linux ; essais sur matériel réel en cours).
 > Ne l'utilisez pas encore sur des données sans sauvegarde.
 
 ## Principes
@@ -21,7 +21,9 @@ Linux, Windows ou Mac.
 
 ## Distributions cibles (V1)
 
-Ubuntu, Zorin OS et Debian avec GNOME ; Linux Mint avec Cinnamon.
+Ubuntu (22.04, 24.04, 26.04), Zorin OS (17, 18) et Debian (12, 13) avec
+GNOME ; Linux Mint (21, 22) avec Cinnamon. Ancien ordinateur : un de ces
+systèmes, ou **Windows 10 et 11**.
 
 ## Utiliser Bernard
 
@@ -50,11 +52,25 @@ Bernard bascule dessus sans rien interrompre. Une coupure ou un arrêt
 volontaire se reprend là où il s'était arrêté.
 
 Le paquet contient la fenêtre dédiée (WebKitGTK) ; un seul fichier sert pour
-Zorin OS 17 et 18, Linux Mint 21 et 22, Ubuntu 22.04 et 24.04, Debian 12. Il
+Zorin OS 17 et 18, Linux Mint 21 et 22, Ubuntu 22.04, 24.04 et 26.04, Debian 12 et 13. Il
 remplace l'ancien paquet séparé `bernard-window` (versions 0.1).
 
 La commande `sudo bernard-agent connect` reste disponible pour les
 administrateurs et les machines sans écran.
+
+### L'ancien ordinateur est sous Windows
+
+Téléchargez [`Bernard.exe`](https://github.com/bernard-linux/bernard/releases/latest/download/Bernard.exe)
+sur l'ancien ordinateur et double-cliquez dessus : rien à installer. Acceptez
+la demande d'autorisation (elle permet de lire tous les comptes et les mots
+de passe Wi-Fi). Le reste se passe comme avec un ancien ordinateur Linux.
+Détails, et ce qui ne peut pas suivre : [docs/WINDOWS.md](docs/WINDOWS.md).
+
+### Mode atelier
+
+Pour qui remet à neuf de vieux ordinateurs : bilan du matériel, mises à jour,
+compte du futur propriétaire et fiche de prise en main imprimable.
+Voir [docs/ATELIER.md](docs/ATELIER.md).
 
 Guide des essais entre deux ordinateurs : [docs/ESSAIS.md](docs/ESSAIS.md).
 

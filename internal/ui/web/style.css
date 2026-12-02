@@ -225,3 +225,17 @@ details.advanced h3 { font-size: 1rem; margin: 20px 0 6px; }
   h1, h2 { break-after: avoid; }
   li { break-inside: avoid; }
 }
+
+/* Mode atelier. */
+.expert { margin-top: 28px; }
+table.facts { border-collapse: collapse; width: 100%; margin: 6px 0 12px; }
+table.facts td { padding: 5px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.facts td:first-child { width: 12rem; color: var(--deep-2); }
+ul.plain { list-style: none; padding-left: 0; }
+ul.plain li { margin: 8px 0; }
+label.block { display: block; margin: 10px 0; }
+label.block input, label.block textarea { display: block; width: 100%; margin-top: 4px; font: inherit; }
+.preview { margin: 14px 0; }
+.preview iframe { width: 100%; height: 420px; border: 1px solid var(--line); border-radius: var(--radius-l); background: #fff; }
+strong.bad { color: var(--danger); }
+.owner { margin: 6px 0 0 28px; max-width: 26rem; }

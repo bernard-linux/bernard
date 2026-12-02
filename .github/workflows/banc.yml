@@ -27,6 +27,18 @@ jobs:
           - name: debian-12
             src: https://cloud.debian.org/images/cloud/bookworm/latest/debian-12-genericcloud-amd64.qcow2
             dst: https://cloud.debian.org/images/cloud/bookworm/latest/debian-12-genericcloud-amd64.qcow2
+          - name: ubuntu-26.04
+            src: https://cloud-images.ubuntu.com/resolute/current/resolute-server-cloudimg-amd64.img
+            dst: https://cloud-images.ubuntu.com/resolute/current/resolute-server-cloudimg-amd64.img
+          - name: debian-13
+            src: https://cloud.debian.org/images/cloud/trixie/latest/debian-13-genericcloud-amd64.qcow2
+            dst: https://cloud.debian.org/images/cloud/trixie/latest/debian-13-genericcloud-amd64.qcow2
+          - name: ubuntu-24.04-vers-26.04
+            src: https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img
+            dst: https://cloud-images.ubuntu.com/resolute/current/resolute-server-cloudimg-amd64.img
+          - name: debian-12-vers-13
+            src: https://cloud.debian.org/images/cloud/bookworm/latest/debian-12-genericcloud-amd64.qcow2
+            dst: https://cloud.debian.org/images/cloud/trixie/latest/debian-13-genericcloud-amd64.qcow2
           - name: ubuntu-22.04-vers-24.04
             src: https://cloud-images.ubuntu.com/jammy/current/jammy-server-cloudimg-amd64.img
             dst: https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img

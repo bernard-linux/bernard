@@ -210,6 +210,13 @@ func bilanHTML(res *Result, s *Session, now time.Time) ([]byte, error) {
 		d.Failed = append(d.Failed, sortedKV(res.Settings.Failed)...)
 		d.Manual = sortedKV(res.Settings.Skipped)
 	}
+	// Ce que l'ancien ordinateur a signalé (mots de passe des navigateurs
+	// sous Windows, comptes illisibles…) : à faire à la main.
+	if s != nil && s.Inv != nil && s.Inv.Source.OS == "windows" {
+		for _, w := range s.Inv.Warnings {
+			d.Manual = append(d.Manual, kv{i18n.T("Ancien ordinateur"), w})
+		}
+	}
 	if len(d.Failed) > 0 {
 		d.OK = false
 	}

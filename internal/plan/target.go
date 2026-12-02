@@ -8,9 +8,9 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 
 	"github.com/bernard-linux/bernard/internal/aptrepo"
+	"github.com/bernard-linux/bernard/internal/fsutil"
 	"github.com/bernard-linux/bernard/internal/hardware"
 	"github.com/bernard-linux/bernard/internal/i18n"
 	"github.com/bernard-linux/bernard/internal/pkgmgr"
@@ -47,9 +47,8 @@ func DetectTarget(ctx context.Context, run sysexec.Runner) (Target, []string) {
 	}
 	t.Desktop = settings.DetectDesktop("/")
 
-	var st syscall.Statfs_t
-	if err := syscall.Statfs(t.HomeRoot, &st); err == nil {
-		t.FreeBytes = int64(st.Bavail) * int64(st.Bsize)
+	if free, err := fsutil.FreeBytes(t.HomeRoot); err == nil {
+		t.FreeBytes = free
 	} else {
 		warnings = append(warnings, i18n.Tf("espace libre inconnu : %v", err))
 	}
@@ -241,9 +240,8 @@ func detectDisks() (map[string]bool, []Mount) {
 			continue
 		}
 		seen[p] = true
-		var st syscall.Statfs_t
-		if syscall.Statfs(p, &st) == nil {
-			mounts = append(mounts, Mount{Point: p, Free: int64(st.Bavail) * int64(st.Bsize)})
+		if free, err := fsutil.FreeBytes(p); err == nil {
+			mounts = append(mounts, Mount{Point: p, Free: free})
 		}
 	}
 	return uuids, mounts

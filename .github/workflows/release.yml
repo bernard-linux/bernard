@@ -33,6 +33,7 @@ jobs:
   verify:
     needs: deb
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-22.04, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
@@ -46,17 +47,52 @@ jobs:
           bernard version
           ldd /usr/bin/bernard-window | grep -q "not found" && exit 1 || true
 
+  # Bases plus récentes (Ubuntu 26.04, Debian 13), vérifiées en conteneur.
+  verify-new:
+    needs: deb
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["ubuntu:26.04", "debian:13"]
+    runs-on: ubuntu-24.04
+    container: { image: "${{ matrix.image }}" }
+    steps:
+      - uses: actions/download-artifact@v7
+        with: { name: deb, path: dist }
+      - name: Installer et vérifier
+        run: |
+          apt-get update
+          apt-get install -y ./dist/bernard_*.deb
+          bernard version
+          ldd /usr/bin/bernard-window | grep -q "not found" && exit 1 || true
+
+  # Ancien ordinateur sous Windows : Bernard.exe (double clic) et
+  # bernard-agent.exe (ligne de commande).
+  windows:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with: { go-version: "1.22" }
+      - run: make windows VERSION="${GITHUB_REF_NAME#v}"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: windows
+          path: bin/*.exe
+
   publish:
-    needs: verify
+    needs: [verify, verify-new, windows]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v7
         with: { name: deb, path: dist }
+      - uses: actions/download-artifact@v7
+        with: { name: windows, path: dist }
       # Copie au nom fixe : le lien « releases/latest/download/bernard_amd64.deb »
       # désigne ainsi toujours la dernière version.
       - name: Nom fixe et empreintes
-        run: cd dist && cp bernard_*_amd64.deb bernard_amd64.deb && sha256sum *.deb > SHA256SUMS && cat SHA256SUMS
+        run: cd dist && cp bernard_*_amd64.deb bernard_amd64.deb && sha256sum *.deb *.exe > SHA256SUMS && cat SHA256SUMS
       - name: Créer la page de téléchargement
         env:
           GH_TOKEN: ${{ github.token }}
@@ -79,7 +115,14 @@ jobs:
           sudo apt install ./bernard_amd64.deb
           ```
 
-          Un seul fichier pour Zorin OS 17 et 18, Linux Mint 21 et 22, Ubuntu 22.04 et 24.04, Debian 12.
+          Un seul fichier pour Zorin OS 17 et 18, Linux Mint 21 et 22, Ubuntu 22.04, 24.04 et 26.04, Debian 12 et 13.
+
+          ### L'ancien ordinateur est sous Windows
+
+          Sur l'ancien ordinateur, téléchargez **`Bernard.exe`** ci-dessous et double-cliquez dessus
+          (Windows 10 ou 11, rien à installer). Acceptez la demande d'autorisation : elle permet de lire
+          tous les comptes et les mots de passe Wi-Fi. Si Windows affiche « Windows a protégé votre
+          ordinateur », cliquez sur « Informations complémentaires » puis « Exécuter quand même ».
 
           ## Utiliser
 
@@ -93,7 +136,7 @@ jobs:
           Version de test : conservez l'ancien ordinateur intact tant que vous n'avez pas tout vérifié.
           Empreintes des fichiers : `SHA256SUMS`.
           NOTES
-          gh release create "$GITHUB_REF_NAME" dist/*.deb dist/SHA256SUMS \
+          gh release create "$GITHUB_REF_NAME" dist/*.deb dist/*.exe dist/SHA256SUMS \
             --title "Bernard $GITHUB_REF_NAME" --notes-file notes.md $PRE
 
   # Dépôt APT (GitHub Pages, branche gh-pages) : mises à jour par le

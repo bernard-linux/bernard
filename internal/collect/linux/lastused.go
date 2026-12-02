@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/bernard-linux/bernard/internal/inventory"
@@ -44,11 +43,10 @@ func accessTime(p string) (time.Time, bool) {
 	if err != nil {
 		return time.Time{}, false
 	}
-	st, ok := fi.Sys().(*syscall.Stat_t)
+	at, ok := atime(fi)
 	if !ok {
 		return time.Time{}, false
 	}
-	at := time.Unix(st.Atim.Sec, st.Atim.Nsec)
 	if !at.After(fi.ModTime().Add(time.Minute)) {
 		return time.Time{}, false
 	}

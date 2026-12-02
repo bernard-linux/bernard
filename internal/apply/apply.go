@@ -271,6 +271,7 @@ func CopyData(ctx context.Context, r *engine.Receiver, p *plan.Plan, inv *invent
 		sets[d.ID] = d
 	}
 	out = map[string]*transfer.TreeReport{}
+	userDirsDone := map[string]bool{}
 	for _, act := range p.Actions {
 		if !act.Selected || act.Op != plan.OpCopy {
 			continue
@@ -282,10 +283,32 @@ func CopyData(ctx context.Context, r *engine.Receiver, p *plan.Plan, inv *invent
 		if created[act.Login] {
 			settings.ClearPristineSkeleton(home, "/etc/skel")
 		}
-		rep, err := r.CopyDataSetAs(ctx, sets[act.From], home, &transfer.Owner{UID: uid, GID: gid})
+		own := &transfer.Owner{UID: uid, GID: gid}
+		ds := sets[act.From]
+		dst := home
+		if ds.Sub != "" {
+			// Source Windows : chaque dossier rejoint son équivalent Linux.
+			env := TargetEnv()
+			if inv.Source.OS == "windows" && created[act.Login] && !userDirsDone[act.Login] {
+				userDirsDone[act.Login] = true
+				if err := windowsUserDirs(home, env, own); err != nil {
+					return out, replaced, i18n.Errorf("dossiers usuels de %s : %w", act.Login, err)
+				}
+			}
+			if dst, err = subDest(r, home, ds, env, own); err != nil {
+				return out, replaced, i18n.Errorf("emplacement de « %s » : %w", ds.Path, err)
+			}
+		}
+		rep, err := r.CopyDataSetAs(ctx, ds, dst, own)
 		out[act.From] = rep
 		if err != nil {
 			return out, replaced, err
+		}
+		if ds.Sub != "" {
+			if err := afterSub(dst, ds, own); err != nil {
+				return out, replaced, i18n.Errorf("profil de « %s » : %w", ds.Path, err)
+			}
+			continue
 		}
 		// Compte qui existait déjà sur un système tout juste installé : ses
 		// fichiers de profil sont vierges, ceux de l'ancien ordinateur

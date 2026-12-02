@@ -9,31 +9,14 @@ import (
 	"fmt"
 	"net"
 	"os"
-	"path/filepath"
 
-	"github.com/bernard-linux/bernard/internal/collect/linux"
 	"github.com/bernard-linux/bernard/internal/discovery"
 	"github.com/bernard-linux/bernard/internal/i18n"
 	"github.com/bernard-linux/bernard/internal/inventory"
 	"github.com/bernard-linux/bernard/internal/link"
 	"github.com/bernard-linux/bernard/internal/remote"
-	"github.com/bernard-linux/bernard/internal/services"
 	"github.com/bernard-linux/bernard/internal/session"
-	"github.com/bernard-linux/bernard/internal/sysexec"
-	"github.com/bernard-linux/bernard/internal/version"
 )
-
-// Collect fait l'inventaire (lecture seule). root vaut "/" pour cet
-// ordinateur, ou le point de montage d'un système qui ne tourne pas.
-func Collect(ctx context.Context, root string, noData bool) (*inventory.Inventory, error) {
-	if root == "" {
-		root = "/"
-	}
-	return linux.Collect(ctx, linux.Options{
-		Root: root, SkipData: noData, AgentVersion: version.Version,
-		Offline: filepath.Clean(root) != "/",
-	})
-}
 
 // NewServer prépare les réponses au nouvel ordinateur. En administrateur,
 // les mots de passe et les réglages système (Wi-Fi, bureau) sont servis.
@@ -43,20 +26,7 @@ func NewServer(ctx context.Context, inv *inventory.Inventory, root string, onFil
 		root = "/"
 	}
 	srv := &remote.Server{Inv: inv, OnFile: onFile, OnBytes: onBytes, OnStatus: onStatus}
-	if os.Geteuid() == 0 {
-		var logins []string
-		for _, u := range inv.Users {
-			logins = append(logins, u.Login)
-		}
-		srv.Secrets = func() (map[string]string, error) { return linux.ReadPasswordHashes(root, logins) }
-		srv.Extras = func() (any, error) {
-			return linux.CollectExtras(ctx, root, inv.Source.Desktop, inv.Users, sysexec.Run), nil
-		}
-		if filepath.Clean(root) == "/" {
-			svc := services.New()
-			srv.Prepare = func(ds inventory.DataSet) (func(), error) { return svc.Pause(ctx, ds.Service) }
-		}
-	}
+	platformServer(ctx, srv, inv, root)
 	return srv
 }
 

@@ -1,5 +1,44 @@
 # Historique des versions
 
+## 0.10.0 — décembre 2026
+
+**L'ancien ordinateur peut être sous Windows.** La V1.0 est redéfinie :
+fenêtre dédiée, migration Linux → Linux **et** Windows → Linux.
+
+- **`Bernard.exe`** (Windows 10 et 11, rien à installer) : double-clic, demande
+  des droits administrateur, assistant dans le navigateur, mêmes écrans que
+  l'ancien ordinateur sous Linux (réseau avec bascule de liaison, ou disque
+  externe chiffré). Windows n'est pas modifié ; seule une règle provisoire du
+  pare-feu laisse le nouvel ordinateur se signaler, retirée en quittant. Pas
+  de mise en veille pendant l'envoi.
+- **Inventaire Windows** : comptes (un administrateur de Windows devient
+  administrateur du nouvel ordinateur), dossiers usuels même redirigés
+  (OneDrive, D:\Photos…), reste du profil (dossiers personnels, `.ssh`…),
+  OneDrive, dossiers publics, dossiers ajoutés à la racine de C:, autres
+  disques internes, profils Firefox et Thunderbird (mots de passe compris),
+  favoris de Chrome, Edge et Brave, réseaux Wi-Fi avec leur mot de passe.
+  Fichiers OneDrive restés dans le nuage : signalés, jamais téléchargés.
+- **Sur le nouvel ordinateur**, chaque dossier rejoint son équivalent dans la
+  langue du système (`Pictures` → `Images`), les profils des navigateurs
+  vont là où la version installée les cherche (paquet, Snap ou Flatpak), et
+  les mots de passe des comptes sont choisis à l'écran.
+- **Base de correspondances** `mappings/windows.json` (une soixantaine
+  d'applications) : installation de l'équivalent Flathub (VLC, GIMP,
+  Firefox…), remplacement annoncé (Office → LibreOffice, Teams → Teams for
+  Linux, Sibelius → MuseScore…), équivalent déjà présent (7-Zip, Acrobat
+  Reader), composants propres à Windows et pilotes écartés.
+- **Mode atelier (expert)** : préparer un ordinateur remis à neuf pour un
+  nouveau propriétaire. Bilan honnête du matériel (usure de la batterie,
+  santé des disques), mises à jour, nettoyage, compte du futur propriétaire
+  (mot de passe provisoire à changer à la première connexion), comptes de
+  préparation supprimés au prochain démarrage, Wi-Fi de l'atelier oublié, et
+  **fiche de prise en main imprimable** pour l'acheteur.
+- **Ubuntu 26.04 et Debian 13** ajoutés aux essais automatiques (conteneurs,
+  banc en machines virtuelles, dont 24.04 → 26.04 et 12 → 13, et
+  vérification du paquet publié).
+- Intégration continue : tests et **vrai inventaire sur un Windows** de
+  GitHub, à chaque envoi.
+
 ## 0.9.1 — 30 septembre 2026
 
 **Fenêtres web blanches après migration** (fenêtre de Bernard, aide Yelp,

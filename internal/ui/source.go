@@ -6,21 +6,17 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/bernard-linux/bernard/internal/agent"
-	"github.com/bernard-linux/bernard/internal/collect/linux"
 	"github.com/bernard-linux/bernard/internal/discovery"
+	"github.com/bernard-linux/bernard/internal/fsutil"
 	"github.com/bernard-linux/bernard/internal/i18n"
 	"github.com/bernard-linux/bernard/internal/inventory"
 	"github.com/bernard-linux/bernard/internal/pack"
 	"github.com/bernard-linux/bernard/internal/remote"
-	"github.com/bernard-linux/bernard/internal/services"
 	"github.com/bernard-linux/bernard/internal/session"
-	"github.com/bernard-linux/bernard/internal/sysexec"
 )
 
 // Écrans de l'ancien ordinateur (la source).
@@ -86,6 +82,10 @@ func sourceRoot() string {
 
 // ChooseRole mémorise le rôle de cet ordinateur et affiche l'écran suivant.
 func (c *Controller) ChooseRole(role string) error {
+	switch {
+	case SourceOnly && role == "target":
+		return errors.New(i18n.T("cet ordinateur ne peut qu'envoyer ses données : installez Linux sur le nouvel ordinateur et ouvrez-y Bernard"))
+	}
 	switch role {
 	case "target":
 		c.update(func(s *State) { s.Role, s.Step, s.Error = "target", StepWelcome, "" })
@@ -359,43 +359,6 @@ func (c *Controller) RefreshDisks() {
 	c.update(func(s *State) { s.Disks = disks })
 }
 
-// FindDisks liste les disques externes montés, avec leur espace libre.
-func FindDisks() []DiskInfo {
-	b, err := os.ReadFile("/proc/mounts")
-	if err != nil {
-		return nil
-	}
-	var out []DiskInfo
-	seen := map[string]bool{}
-	for _, l := range strings.Split(string(b), "\n") {
-		f := strings.Fields(l)
-		if len(f) < 3 {
-			continue
-		}
-		mp := strings.ReplaceAll(f[1], `\040`, " ")
-		if !(strings.HasPrefix(mp, "/media/") || strings.HasPrefix(mp, "/run/media/") || strings.HasPrefix(mp, "/mnt/")) || seen[mp] {
-			continue
-		}
-		// Un vrai disque (périphérique bloc), monté en écriture ; les essais
-		// peuvent autoriser un disque en mémoire (BERNARD_TEST_DISKS).
-		opts := ""
-		if len(f) > 3 {
-			opts = "," + f[3] + ","
-		}
-		if strings.Contains(opts, ",ro,") || (!strings.HasPrefix(f[0], "/dev/") && os.Getenv("BERNARD_TEST_DISKS") == "") {
-			continue
-		}
-		var st syscall.Statfs_t
-		if syscall.Statfs(mp, &st) != nil || st.Bavail == 0 {
-			continue
-		}
-		seen[mp] = true
-		out = append(out, DiskInfo{Path: mp, Label: filepath.Base(mp), Free: int64(st.Bavail) * int64(st.Bsize)})
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Label < out[j].Label })
-	return out
-}
-
 // StartPack écrit le paquet chiffré sur le disque choisi.
 func (c *Controller) StartPack(disk, passphrase string) error {
 	if len(passphrase) < 8 {
@@ -448,13 +411,8 @@ func (c *Controller) StartPack(disk, passphrase string) error {
 			return
 		}
 		c.update(func(s *State) { s.Send.Phase, s.Send.Planned = "copy", total })
-		var logins []string
-		for _, u := range inv.Users {
-			logins = append(logins, u.Login)
-		}
-		secrets, _ := linux.ReadPasswordHashes(sourceRoot(), logins)
-		extras := linux.CollectExtras(ctx, sourceRoot(), inv.Source.Desktop, inv.Users, sysexec.Run)
-		rep, err := pack.Write(ctx, inv, dest, passphrase, pack.WriteOptions{Secrets: secrets, Extras: extras, Prepare: packPrepare(ctx, sourceRoot()),
+		extras, secrets := agent.PackExtras(ctx, inv, sourceRoot())
+		rep, err := pack.Write(ctx, inv, dest, passphrase, pack.WriteOptions{Secrets: secrets, Extras: extras, Prepare: agent.PackPrepare(ctx, sourceRoot()),
 			OnFile: func(rel string, n int64) {
 				c.update(func(s *State) { s.Send.Files++; s.Send.Bytes += n; s.Send.Rel = rel })
 			}})
@@ -464,7 +422,7 @@ func (c *Controller) StartPack(disk, passphrase string) error {
 			}
 			return
 		}
-		syscall.Sync() // le disque peut être retiré dès l'écran suivant
+		fsutil.Sync() // le disque peut être retiré dès l'écran suivant
 		c.update(func(s *State) {
 			s.Step, s.Busy, s.Send.Phase, s.Send.Errors = StepSrcDone, false, "done", rep.Errors
 		})
@@ -484,14 +442,4 @@ func human(b int64) string {
 		exp++
 	}
 	return i18n.Tf("%.1f %co", float64(b)/float64(div), "kMGTPE"[exp])
-}
-
-// packPrepare arrête les services (bases…) pendant l'écriture de leurs
-// données dans le paquet.
-func packPrepare(ctx context.Context, root string) func(inventory.DataSet) (func(), error) {
-	f := services.PrepareFor(ctx, os.Geteuid() == 0 && filepath.Clean(root) == "/")
-	if f == nil {
-		return nil
-	}
-	return func(ds inventory.DataSet) (func(), error) { return f(ds.Service) }
 }

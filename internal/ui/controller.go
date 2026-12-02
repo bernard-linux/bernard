@@ -12,6 +12,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strconv"
 	"sync"
@@ -105,6 +106,13 @@ type State struct {
 
 	// Rôle de cet ordinateur : target (nouveau) ou source (ancien).
 	Role string `json:"role,omitempty"`
+	// SourceOnly : cet ordinateur ne peut être que l'ancien (Windows).
+	SourceOnly bool `json:"sourceOnly,omitempty"`
+	// SourceOS : système de cet ordinateur quand il est l'ancien
+	// (« windows »), pour adapter les textes.
+	SourceOS string `json:"sourceOS,omitempty"`
+	// Atelier : mode atelier (expert).
+	Atelier *AtelierState `json:"atelier,omitempty"`
 	// Côté ancien ordinateur.
 	Targets   []TargetInfo `json:"targets,omitempty"`
 	Waited    int64        `json:"waited,omitempty"` // secondes d'attente
@@ -142,12 +150,28 @@ func NewController() *Controller {
 	host, _ := os.Hostname()
 	return &Controller{
 		Port:    51516,
-		st:      State{Step: StepRole, Host: host},
+		st:      homeState(host),
 		subs:    map[chan struct{}]struct{}{},
 		choices: make(chan migrate.Choices, 1),
 		quit:    make(chan struct{}),
 	}
 }
+
+// homeState est l'écran d'accueil : choix du rôle sous Linux ; sous
+// Windows, cet ordinateur ne peut être que l'ancien.
+func homeState(host string) State {
+	if SourceOnly {
+		return State{Step: StepSrcHome, Role: "source", Host: host, SourceOnly: true, SourceOS: HostOS}
+	}
+	return State{Step: StepRole, Host: host}
+}
+
+// SourceOnly vaut vrai sous Windows : Bernard n'y reçoit jamais de migration.
+// HostOS est le système de cet ordinateur (remplaçables pour les essais).
+var (
+	SourceOnly = runtime.GOOS == "windows"
+	HostOS     = runtime.GOOS
+)
 
 // Quit est fermé quand l'utilisateur demande à quitter.
 func (c *Controller) Quit() <-chan struct{} { return c.quit }
@@ -440,7 +464,7 @@ func (c *Controller) run(ctx context.Context, src source.Source) error {
 		c.sess = sess
 		c.mu.Unlock()
 		c.update(func(s *State) {
-			s.Step, s.Source, s.Users, s.Apps, s.Plan, s.Warnings = StepChoose, &src, users, apps, sess.Plan, sess.Warnings
+			s.Step, s.Source, s.Users, s.Apps, s.Plan, s.Warnings = StepChoose, &src, users, apps, sess.Plan, append(append([]string{}, sess.Warnings...), windowsWarnings(sess)...)
 			s.NeedPass = migrate.MissingPasswords(sess, secrets)
 		})
 		announce(remote.Status{Phase: "choose"})
@@ -617,7 +641,7 @@ func (c *Controller) Reset() {
 	}
 	c.mu.Unlock()
 	host := c.st.Host
-	c.update(func(s *State) { *s = State{Step: StepRole, Host: host} })
+	c.update(func(s *State) { *s = homeState(host) })
 }
 
 // UndoMigration annule la migration terminée ou interrompue.
@@ -671,4 +695,14 @@ func (c *Controller) RequestQuit() {
 	default:
 		close(c.quit)
 	}
+}
+
+// windowsWarnings : ce que l'ancien ordinateur sous Windows a signalé
+// (mots de passe des navigateurs, comptes illisibles), montré dès l'écran
+// de choix.
+func windowsWarnings(sess *migrate.Session) []string {
+	if sess.Inv == nil || sess.Inv.Source.OS != "windows" {
+		return nil
+	}
+	return sess.Inv.Warnings
 }

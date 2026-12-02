@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 
 	"github.com/bernard-linux/bernard/internal/collect/linux"
 	"github.com/bernard-linux/bernard/internal/engine"
@@ -299,8 +298,8 @@ func setAsideWhole(r *engine.Receiver, aside, dest, service string) error {
 		os.Rename(whole, dest)
 		return err
 	}
-	if st, ok := fi.Sys().(*syscall.Stat_t); ok {
-		os.Chown(dest, int(st.Uid), int(st.Gid))
+	if uid, gid := fsOwner(fi); uid >= 0 {
+		os.Chown(dest, uid, gid)
 	}
 	os.Chmod(dest, fi.Mode().Perm()|fi.Mode()&(os.ModeSetgid|os.ModeSticky))
 	return nil
@@ -395,8 +394,8 @@ func RewriteSteam(inv *inventory.Inventory, oldPath, newPath string) {
 			out = strings.ReplaceAll(out, `"`+oldPath+`/`, `"`+newPath+`/`)
 			fi, _ := os.Stat(f)
 			if os.WriteFile(f+".bernard-tmp", []byte(out), fi.Mode().Perm()) == nil {
-				if st, ok := fi.Sys().(*syscall.Stat_t); ok {
-					os.Chown(f+".bernard-tmp", int(st.Uid), int(st.Gid))
+				if uid, gid := fsOwner(fi); uid >= 0 {
+					os.Chown(f+".bernard-tmp", uid, gid)
 				}
 				os.Rename(f+".bernard-tmp", f)
 			}

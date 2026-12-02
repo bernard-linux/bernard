@@ -17,8 +17,30 @@ jobs:
       - run: make vet
       - run: make test
       - run: make build
+      - run: make windows
       - uses: actions/upload-artifact@v6
         with: { name: binaires, path: bin/ }
+
+  # Ancien ordinateur sous Windows : tests et vrai inventaire sur Windows
+  # (comptes, applications, disques, profils Wi-Fi), en administrateur.
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with: { go-version: "1.22" }
+      - run: go vet ./cmd/bernard-windows ./cmd/bernard-agent ./internal/agent ./internal/collect/windows ./internal/source ./internal/fsutil ./internal/keepawake ./mappings
+      - run: go test ./internal/collect/windows ./mappings
+      - run: go build -o bernard-agent.exe ./cmd/bernard-agent
+      - name: Inventaire réel
+        shell: pwsh
+        run: |
+          ./bernard-agent.exe inventory -o inventaire.json
+          $inv = Get-Content inventaire.json -Raw | ConvertFrom-Json
+          if ($inv.source.os -ne "windows") { throw "système non reconnu" }
+          if ($inv.users.Count -lt 1) { throw "aucun compte" }
+          if ($inv.apps.Count -lt 1) { throw "aucune application" }
+          "{0} comptes, {1} applications, {2} jeux de données" -f $inv.users.Count, $inv.apps.Count, $inv.dataSets.Count
 
   # Test de bout en bout RÉEL (comptes, mots de passe, fichiers, Wi-Fi,
   # tâches planifiées, annulation) sur chaque distribution cible.
@@ -31,7 +53,9 @@ jobs:
         image:
           - ubuntu:22.04                    # base de Zorin 17
           - ubuntu:24.04                    # base de Zorin 18
+          - ubuntu:26.04
           - debian:12
+          - debian:13
           - linuxmintd/mint21.3-amd64
           - linuxmintd/mint22-amd64
     container:

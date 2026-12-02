@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/bernard-linux/bernard/internal/i18n"
@@ -196,9 +195,4 @@ func UndoPreferSource(st *journal.State) []string {
 	return errs
 }
 
-func ownerOf(fi fs.FileInfo) (int, int) {
-	if st, ok := fi.Sys().(*syscall.Stat_t); ok {
-		return int(st.Uid), int(st.Gid)
-	}
-	return -1, -1
-}
+func ownerOf(fi fs.FileInfo) (int, int) { return fsOwner(fi) }

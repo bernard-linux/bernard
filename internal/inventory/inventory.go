@@ -117,6 +117,13 @@ type DataSet struct {
 	Dest string `json:"dest,omitempty"`
 	// System : identifiant du SystemItem que ce jeu de données copie.
 	System string `json:"system,omitempty"`
+	// Sub : sous-dossier du dossier personnel de la cible où placer ce jeu
+	// de données (source Windows). Il peut commencer par un emplacement
+	// résolu sur la cible : « @DOCUMENTS », « @PICTURES »… (noms traduits
+	// selon la langue de la cible), « @FIREFOX », « @THUNDERBIRD »,
+	// « @CHROME », « @EDGE », « @BRAVE » (profils des navigateurs). Ex. :
+	// « @PICTURES », « @FIREFOX/abcd.default-release », « Disque D ».
+	Sub string `json:"sub,omitempty"`
 	// Service : unités systemd à arrêter pendant la copie, des deux côtés
 	// (« mysql », « docker.socket docker ») ; « libvirtd » : machines
 	// virtuelles à éteindre.
@@ -211,11 +218,29 @@ func (inv *Inventory) Validate() error {
 			}
 			continue
 		}
+		if d.Sub != "" && !ValidSub(d.Sub) {
+			return i18n.Errorf("jeu de données %s : destination refusée %q", d.ID, d.Sub)
+		}
 		if !users[d.User] {
 			return i18n.Errorf("jeu de données %s rattaché à un utilisateur inconnu %q", d.ID, d.User)
 		}
 	}
 	return nil
+}
+
+// ValidSub vérifie qu'un sous-dossier de destination reste dans le dossier
+// personnel : relatif, sans « .. », avec un emplacement « @… » seulement en
+// tête.
+func ValidSub(sub string) bool {
+	if sub == "" || strings.HasPrefix(sub, "/") || strings.Contains(sub, "\\") {
+		return false
+	}
+	for i, part := range strings.Split(sub, "/") {
+		if part == "" || part == "." || part == ".." || (i > 0 && strings.HasPrefix(part, "@")) {
+			return false
+		}
+	}
+	return true
 }
 
 // Digest renvoie l'empreinte de l'inventaire, reprise dans le plan pour

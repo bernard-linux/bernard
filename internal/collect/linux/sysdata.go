@@ -12,7 +12,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"syscall"
 
 	"github.com/bernard-linux/bernard/internal/i18n"
 	"github.com/bernard-linux/bernard/internal/inventory"
@@ -163,11 +162,11 @@ var recognizers = []struct {
 type linkSeen map[[2]uint64]bool
 
 func (s linkSeen) again(fi fs.FileInfo) bool {
-	st, ok := fi.Sys().(*syscall.Stat_t)
-	if !ok || st.Nlink < 2 {
+	dev, ino, nlink, ok := fileID(fi)
+	if !ok || nlink < 2 {
 		return false
 	}
-	k := [2]uint64{uint64(st.Dev), uint64(st.Ino)}
+	k := [2]uint64{dev, ino}
 	if s[k] {
 		return true
 	}
@@ -202,11 +201,7 @@ func measureTree(root string, skip func(rel string, d fs.DirEntry) bool) usage {
 					return nil // autre nom d'un fichier déjà compté (lien dur)
 				}
 				u.bytes += fi.Size()
-				if st, ok := fi.Sys().(*syscall.Stat_t); ok {
-					u.used += st.Blocks * 512
-				} else {
-					u.used += fi.Size()
-				}
+				u.used += usedBytes(fi)
 			}
 		} else if d.Type()&fs.ModeSymlink != 0 {
 			u.files++
@@ -312,11 +307,7 @@ func (s *scanner) measureUnowned(rel string) (usage, []string) {
 		list = append(list, r)
 		if fi, err := d.Info(); err == nil && d.Type().IsRegular() {
 			u.bytes += fi.Size()
-			if st, ok := fi.Sys().(*syscall.Stat_t); ok {
-				u.used += st.Blocks * 512
-			} else {
-				u.used += fi.Size()
-			}
+			u.used += usedBytes(fi)
 		}
 		return nil
 	})
@@ -530,16 +521,6 @@ func classifyDisk(dir string) (kind, advice string) {
 		return inventory.SysHomeElse, inventory.AdviceCopy
 	}
 	return inventory.SysDisk, inventory.AdviceAttach
-}
-
-func statfs(p string) (size, used int64) {
-	var st syscall.Statfs_t
-	if syscall.Statfs(p, &st) != nil {
-		return 0, 0
-	}
-	size = int64(st.Blocks) * int64(st.Bsize)
-	used = size - int64(st.Bfree)*int64(st.Bsize)
-	return
 }
 
 // disks relève les disques montés et ajoute un élément par disque de données.

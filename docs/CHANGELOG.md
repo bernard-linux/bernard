@@ -39,6 +39,8 @@ fenêtre dédiée, migration Linux → Linux **et** Windows → Linux.
   vérification du paquet publié).
 - Intégration continue : tests et **vrai inventaire sur un Windows** de
   GitHub, à chaque envoi.
+- **Publier une version sans terminal** : onglet Actions → Release → « Run
+  workflow », saisir le numéro (`0.10.0`).
 
 ## 0.9.1 — 30 septembre 2026
 
